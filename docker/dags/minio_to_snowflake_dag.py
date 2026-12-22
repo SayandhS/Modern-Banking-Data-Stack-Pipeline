@@ -1,8 +1,6 @@
 """
 Airflow DAG: load Parquet files from MinIO into Snowflake RAW tables.
 
-Place in ./docker/dags/ (mounted into the Airflow containers at /opt/airflow/dags).
-
 Flow:
   1. download_minio   - download every unprocessed .parquet file under <table>/ in the bucket
   2. load_snowflake   - PUT files to each table's stage, COPY INTO the table, then move the
@@ -26,9 +24,6 @@ LOCAL_DIR = os.getenv("MINIO_LOCAL_DIR", "/tmp/minio_downloads")
 PROCESSED_PREFIX = "processed/"
 
 
-# -----------------------------
-# Helpers (env is read at run time, so a missing variable fails the task, not DAG parsing)
-# -----------------------------
 def _env(name: str) -> str:
     value = os.getenv(name)
     if not value:
@@ -49,46 +44,36 @@ def _s3_client():
     )
 
 
-# -----------------------------
-# Task 1: download from MinIO
-# -----------------------------
 def download_from_minio():
     bucket = _env("MINIO_BUCKET")
     s3 = _s3_client()
     os.makedirs(LOCAL_DIR, exist_ok=True)
 
-    # handles more than 1,000 objects
     paginator = s3.get_paginator("list_objects_v2")
     downloads = {}
     for table in TABLES:
         entries = []
-        # Prefix "<table>/" does not match "processed/<table>/...", so loaded files are skipped
         for page in paginator.paginate(Bucket=bucket, Prefix=f"{table}/"):
             for obj in page.get("Contents", []):
                 key = obj["Key"]
                 if not key.endswith(".parquet"):
                     continue
-                # Unique, stage-friendly local name (no slashes or '=')
                 local_file = os.path.join(
                     LOCAL_DIR, key.replace("/", "__").replace("=", "-"))
                 s3.download_file(bucket, key, local_file)
                 entries.append({"key": key, "local": local_file})
         downloads[table] = entries
         print(f"{table}: downloaded {len(entries)} file(s)")
-    return downloads  # small dict of paths, passed to the next task via XCom
+    return downloads
 
 
-# -----------------------------
-# Task 2: load into Snowflake and mark files processed
-# -----------------------------
 def load_to_snowflake(ti):
     downloads = ti.xcom_pull(task_ids="download_minio") or {}
     if not any(downloads.values()):
         print("No new files found in MinIO. Nothing to load.")
         return
 
-    # Imported here, not at module level, so the connector's native code is initialised
-    # inside the forked task process (importing it before Airflow forks can deadlock).
+  
     import snowflake.connector
 
     bucket = _env("MINIO_BUCKET")
@@ -117,8 +102,6 @@ def load_to_snowflake(ti):
                 )
             print(f"{table}: staged {len(entries)} file(s)")
 
-            # No ON_ERROR override: a bad file fails the task instead of silently dropping rows.
-            # PURGE removes staged files after a successful load.
             cur.execute(
                 f"""
                 COPY INTO {table}
@@ -129,7 +112,6 @@ def load_to_snowflake(ti):
             )
             print(f"{table}: COPY INTO result: {cur.fetchall()}")
 
-            # Only after a successful COPY: move the MinIO objects so they aren't reloaded
             for entry in entries:
                 key = entry["key"]
                 s3.copy_object(
@@ -148,9 +130,6 @@ def load_to_snowflake(ti):
         conn.close()
 
 
-# -----------------------------
-# DAG
-# -----------------------------
 default_args = {
     "owner": "airflow",
     "retries": 1,
@@ -161,11 +140,10 @@ with DAG(
     dag_id="minio_to_snowflake_banking",
     default_args=default_args,
     description="Load MinIO parquet files into Snowflake RAW tables",
-    # every 15 minutes; every minute would keep the warehouse awake
     schedule="*/15 * * * *",
     start_date=datetime(2025, 1, 1),
     catchup=False,
-    max_active_runs=1,  # prevent overlapping runs
+    max_active_runs=1,
     tags=["banking", "minio", "snowflake"],
 ) as dag:
 
