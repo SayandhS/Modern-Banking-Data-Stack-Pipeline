@@ -1,0 +1,76 @@
+# =============================================================
+# Secrets and credentials (never commit these)
+# =============================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+secrets/
+
+# =============================================================
+# Python
+# =============================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Virtual environments (one per component in this project)
+.venv/
+.venv-dbt/
+venv/
+env/
+
+# =============================================================
+# dbt
+# =============================================================
+banking_dbt/target/
+banking_dbt/dbt_packages/
+banking_dbt/logs/
+banking_dbt/.user.yml
+banking_dbt/analyses/
+banking_dbt/macros/
+banking_dbt/tests/
+banking_dbt/seeds/
+
+
+# profiles.yml can hold Snowflake credentials. If the copy in banking_dbt/.dbt
+# only uses env_var(...) and has no secrets, you can remove this line so the
+# container profile is shared with the repo.
+
+# =============================================================
+# Docker runtime data (created by the containers, not source code)
+# =============================================================
+docker/postgres/data/
+docker/minio/data/
+docker/logs/
+docker/plugins/
+
+# NOTE: docker/dags/ and docker/plugins/ are NOT ignored, because the Airflow DAG
+# files live there and belong in the repository.
+
+# =============================================================
+# Logs, temp and generated files
+# =============================================================
+*.log
+*.bak
+*.tmp
+sample.json
+*.parquet
+
+# Airflow leftovers
+airflow.cfg
+airflow-webserver.pid
+standalone_admin_password.txt
+
+# =============================================================
+# Editors and operating systems
+# =============================================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
