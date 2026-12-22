@@ -1,8 +1,7 @@
 """
 Consumes Debezium change events from Kafka and writes them to MinIO as Parquet files.
 
-Run from your host machine (not inside Docker):
-    python kafka_to_minio.py
+Run from your host machine :
 
 Required .env values (host-side addresses):
     KAFKA_BOOTSTRAP=localhost:29092
@@ -10,7 +9,7 @@ Required .env values (host-side addresses):
     MINIO_ENDPOINT=http://localhost:9000
     MINIO_ACCESS_KEY=<your MINIO_ROOT_USER>
     MINIO_SECRET_KEY=<your MINIO_ROOT_PASSWORD>
-    MINIO_BUCKET=bronze            # lowercase, no underscores
+    MINIO_BUCKET=<your BUCKET>           # lowercase, no underscores
 
 Behavior:
   * Buffers rows per table and flushes every BATCH_SIZE rows OR every FLUSH_INTERVAL_SECONDS.
@@ -35,9 +34,6 @@ from kafka import KafkaConsumer
 
 load_dotenv()
 
-# -----------------------------
-# Configuration
-# -----------------------------
 TOPICS = [
     "banking_server.public.customers",
     "banking_server.public.accounts",
@@ -47,9 +43,6 @@ BATCH_SIZE = 50
 FLUSH_INTERVAL_SECONDS = 30
 POLL_TIMEOUT_MS = 1000
 
-# -----------------------------
-# Env validation
-# -----------------------------
 REQUIRED_ENV = [
     "KAFKA_BOOTSTRAP", "KAFKA_GROUP",
     "MINIO_ENDPOINT", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY", "MINIO_BUCKET",
@@ -62,9 +55,6 @@ if missing:
 BUCKET = os.getenv("MINIO_BUCKET")
 
 
-# -----------------------------
-# Clients
-# -----------------------------
 def safe_json(raw: bytes):
     """Deserialize a message value; returns None for tombstones or bad JSON."""
     if raw is None:
@@ -80,7 +70,7 @@ consumer = KafkaConsumer(
     bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP"),
     group_id=os.getenv("KAFKA_GROUP"),
     auto_offset_reset="earliest",
-    enable_auto_commit=False,  # we commit manually, after a successful upload
+    enable_auto_commit=False,  
     value_deserializer=safe_json,
 )
 
@@ -105,18 +95,12 @@ def ensure_bucket() -> None:
         else:
             sys.exit(f"Cannot access bucket '{BUCKET}': {e}")
 
-
-# -----------------------------
-# Buffering and upload
-# -----------------------------
 buffers: dict[str, list[dict]] = {topic: [] for topic in TOPICS}
 last_flush = time.time()
 
 
 def event_to_row(event: dict) -> dict | None:
     """Turn a Debezium envelope into a flat row with _op and _ts_ms columns."""
-    # With VALUE_CONVERTER_SCHEMAS_ENABLE=false the envelope is the message itself;
-    # with schemas enabled it is wrapped in "payload". This handles both.
     payload = event.get("payload", event)
     op = payload.get("op")
     row = payload.get("after") if op != "d" else payload.get("before")
@@ -159,9 +143,6 @@ def should_flush() -> bool:
     return time.time() - last_flush >= FLUSH_INTERVAL_SECONDS
 
 
-# -----------------------------
-# Main loop
-# -----------------------------
 def main() -> None:
     ensure_bucket()
     print("Connected to Kafka. Listening for messages (Ctrl+C to stop)...")
