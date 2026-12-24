@@ -24,7 +24,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import boto3
 import pandas as pd
@@ -133,7 +133,7 @@ def upload(table: str, rows: list[dict]) -> None:
     buf = io.BytesIO()
     df.to_parquet(buf, engine="pyarrow", index=False)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     key = f"{table}/date={now:%Y-%m-%d}/{table}_{now:%H%M%S%f}.parquet"
     s3.put_object(Bucket=BUCKET, Key=key, Body=buf.getvalue())
     print(f"Uploaded {len(rows)} rows to s3://{BUCKET}/{key}")
@@ -170,7 +170,7 @@ def main() -> None:
         while True:
             batches = consumer.poll(
                 timeout_ms=POLL_TIMEOUT_MS, max_records=500)
-            for _tp, messages in batches.items():
+            for messages in batches.values():
                 for message in messages:
                     if message.value is None:
                         continue  # tombstone or unparseable message
