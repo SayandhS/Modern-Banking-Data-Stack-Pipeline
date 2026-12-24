@@ -22,7 +22,7 @@ import sys
 import time
 import uuid
 from collections import Counter
-from decimal import Decimal, ROUND_DOWN
+from decimal import ROUND_DOWN, Decimal
 
 import psycopg2
 from dotenv import load_dotenv
