@@ -1,9 +1,6 @@
 """
 Registers (or updates) the Debezium Postgres connector via the Kafka Connect REST API.
 
-Run from your host machine after `docker compose up -d`:
-    generate_and_post_connector.py
-
 Notes:
   * The connector runs INSIDE the Connect container, so it must reach Postgres by the
     Docker service name and internal port (postgres:5432), not localhost:5434.
@@ -20,32 +17,22 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# -----------------------------
-# Configuration
-# -----------------------------
+
 CONNECT_URL = os.getenv("CONNECT_URL", "http://localhost:8083")
 CONNECTOR_NAME = "postgres-connector"
 
-# "double" keeps numbers easy to use downstream; switch to "string" for exact decimal values
 DECIMAL_MODE = "double"
 
-WAIT_SECONDS = 120  # how long to wait for Kafka Connect to come up
+WAIT_SECONDS = 120 
 
-# -----------------------------
-# Env validation
-# -----------------------------
 required = ["POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"]
 missing = [k for k in required if not os.getenv(k)]
 if missing:
     sys.exit(
         f"Missing environment variables: {', '.join(missing)}. Check your .env file.")
 
-# -----------------------------
-# Connector config (the part under "config")
-# -----------------------------
 config = {
     "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
-    # Container-to-container address, NOT the host-mapped port
     "database.hostname": os.getenv("DEBEZIUM_DB_HOST", "postgres"),
     "database.port": os.getenv("DEBEZIUM_DB_PORT", "5432"),
     "database.user": os.getenv("POSTGRES_USER"),
@@ -61,9 +48,6 @@ config = {
 }
 
 
-# -----------------------------
-# Helpers
-# -----------------------------
 def wait_for_connect() -> None:
     print(f"Waiting for Kafka Connect at {CONNECT_URL} ...")
     deadline = time.time() + WAIT_SECONDS
@@ -82,8 +66,6 @@ def wait_for_connect() -> None:
 
 
 def register() -> None:
-    # PUT on /config creates the connector if missing and updates it if it exists,
-    # so rerunning the script after editing the config applies the changes.
     url = f"{CONNECT_URL}/connectors/{CONNECTOR_NAME}/config"
     try:
         response = requests.put(
@@ -105,7 +87,7 @@ def register() -> None:
 
 
 def show_status() -> None:
-    time.sleep(3)  # give the task a moment to start
+    time.sleep(3)
     try:
         r = requests.get(
             f"{CONNECT_URL}/connectors/{CONNECTOR_NAME}/status", timeout=10)

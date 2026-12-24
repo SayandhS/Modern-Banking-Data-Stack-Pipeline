@@ -8,12 +8,12 @@ Each iteration:
      transaction as the insert, so balances always reconcile with the transactions table.
 
 Usage:
-    python generate_data.py            # loop forever (Ctrl+C to stop)
+    python generate_data.py            # it will go forever NOTE
     python generate_data.py --once     # one iteration, then exit
     python generate_data.py --sleep 5  # loop with a 5-second pause
 
 Requires a .env with POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD.
-When running on the host (not inside Docker), POSTGRES_HOST=localhost and POSTGRES_PORT.
+When running on the host, POSTGRES_HOST=localhost and POSTGRES_PORT.
 """
 import argparse
 import os
@@ -30,12 +30,10 @@ from faker import Faker
 
 load_dotenv()
 
-# -----------------------------
-# Configuration
-# -----------------------------
-NUM_CUSTOMERS = 10             # new customers per iteration
+
+NUM_CUSTOMERS = 10             
 ACCOUNTS_PER_CUSTOMER = 2
-NUM_TRANSACTIONS = 50          # transactions per iteration
+NUM_TRANSACTIONS = 50          
 CURRENCY = "USD"
 
 INITIAL_BALANCE_MIN = Decimal("10.00")
@@ -43,15 +41,13 @@ INITIAL_BALANCE_MAX = Decimal("1000.00")
 TXN_AMOUNT_MIN = Decimal("1.00")
 TXN_AMOUNT_MAX = Decimal("1000.00")
 
-ACCOUNT_POOL_SIZE = 500        # random existing accounts to pick transactions from
+ACCOUNT_POOL_SIZE = 500        
 TXN_TYPES = ["DEPOSIT", "WITHDRAWAL", "TRANSFER"]
 TXN_WEIGHTS = [40, 35, 25]
 
 DEFAULT_SLEEP_SECONDS = 2
 
-# -----------------------------
-# CLI
-# -----------------------------
+
 parser = argparse.ArgumentParser(description="Run fake banking data generator")
 parser.add_argument("--once", action="store_true",
                     help="Run a single iteration and exit")
@@ -59,9 +55,7 @@ parser.add_argument("--sleep", type=float, default=DEFAULT_SLEEP_SECONDS,
                     help=f"Seconds between iterations (default {DEFAULT_SLEEP_SECONDS})")
 args = parser.parse_args()
 
-# -----------------------------
-# Env validation
-# -----------------------------
+
 REQUIRED_ENV = ["POSTGRES_HOST", "POSTGRES_PORT",
                 "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"]
 missing = [k for k in REQUIRED_ENV if not os.getenv(k)]
@@ -72,9 +66,6 @@ if missing:
 fake = Faker()
 
 
-# -----------------------------
-# Helpers
-# -----------------------------
 def random_money(min_val: Decimal, max_val: Decimal) -> Decimal:
     val = Decimal(str(random.uniform(float(min_val), float(max_val))))
     return val.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
@@ -87,7 +78,6 @@ def create_customers_and_accounts(cur) -> tuple[int, int]:
     for _ in range(NUM_CUSTOMERS):
         first_name = fake.first_name()
         last_name = fake.last_name()
-        # uuid suffix keeps emails unique across runs, not just within one run
         email = f"{first_name}.{last_name}.{uuid.uuid4().hex[:8]}@example.com".lower(
         )
 
@@ -132,7 +122,6 @@ def apply_transaction(cur, pool: list[int]) -> str:
         else:
             txn_type = "DEPOSIT"
 
-    # Lock rows in id order to avoid deadlocks, and read current balances
     ids = sorted({account_id, related_id} - {None})
     cur.execute(
         "SELECT id, balance FROM accounts WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
@@ -143,10 +132,8 @@ def apply_transaction(cur, pool: list[int]) -> str:
 
     amount = random_money(TXN_AMOUNT_MIN, TXN_AMOUNT_MAX)
 
-    # Money leaving the account can't exceed the balance (balance >= 0 CHECK constraint)
     if txn_type in ("WITHDRAWAL", "TRANSFER"):
         if balance < TXN_AMOUNT_MIN:
-            # account is nearly empty, top it up instead
             txn_type, related_id = "DEPOSIT", None
         else:
             amount = min(amount, balance)
@@ -157,7 +144,7 @@ def apply_transaction(cur, pool: list[int]) -> str:
     elif txn_type == "WITHDRAWAL":
         cur.execute(
             "UPDATE accounts SET balance = balance - %s WHERE id = %s", (amount, account_id))
-    else:  # TRANSFER
+    else:  
         cur.execute(
             "UPDATE accounts SET balance = balance - %s WHERE id = %s", (amount, account_id))
         cur.execute(
@@ -186,7 +173,7 @@ def run_iteration(conn) -> None:
         try:
             with conn.cursor() as cur:
                 txn_type = apply_transaction(cur, pool)
-            conn.commit()  # one commit per transaction, so CDC sees them as separate events
+            conn.commit()  
             counts[txn_type] += 1
         except psycopg2.Error as e:
             conn.rollback()
@@ -199,9 +186,6 @@ def run_iteration(conn) -> None:
           f"{sum(counts.values())} transactions ({summary}), {failed} failed.")
 
 
-# -----------------------------
-# Main
-# -----------------------------
 def main() -> None:
     try:
         conn = psycopg2.connect(

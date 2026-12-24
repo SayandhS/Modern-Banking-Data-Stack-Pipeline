@@ -1,4 +1,4 @@
--- Banking OLTP initial schema (simplified)
+-- Banking OLTP initial schema
 CREATE TABLE IF NOT EXISTS customers (
     id SERIAL PRIMARY KEY,
     first_name VARCHAR(100) NOT NULL,
@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS transactions (
     id BIGSERIAL PRIMARY KEY,
     account_id INT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     txn_type VARCHAR(50) NOT NULL,
-    -- DEPOSIT | WITHDRAWAL | TRANSFER
     amount NUMERIC(18, 2) NOT NULL CHECK (amount > 0),
     related_account_id INT NULL,
     -- for transfers
